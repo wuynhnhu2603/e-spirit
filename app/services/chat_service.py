@@ -1,6 +1,7 @@
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 from app.models.chat import ChatSession, ChatMessage
 from app.repositories.chat_repository import ChatRepository
+from app.repositories.content_repository import ContentRepository
 from app.services.ai_service import AIService
 from app.core.exceptions import NotFoundException
 
@@ -9,9 +10,29 @@ class ChatService:
     """
     Tầng Nghiệp vụ (Business Service) xử lý logic phiên trò chuyện và nhắn tin với AI Assistant.
     """
-    def __init__(self, chat_repo: ChatRepository, ai_service: AIService):
+    def __init__(
+        self,
+        chat_repo: ChatRepository,
+        ai_service: AIService,
+        content_repo: Optional[ContentRepository] = None,
+    ):
         self.chat_repo = chat_repo
         self.ai_service = ai_service
+        self.content_repo = content_repo
+
+    async def build_articles_context(self) -> str:
+        if self.content_repo is None:
+            return ""
+        try:
+            articles, _ = await self.content_repo.articles(public=True, page=1, page_size=20)
+            if not articles:
+                return ""
+            return "\n".join(
+                f"- {a.title} (Dịp: {a.occasion.name}, Đường dẫn: /articles/{a.slug}): {a.summary}"
+                for a in articles
+            )
+        except Exception:
+            return ""
 
     async def create_session(self, user_id: int, title: str = "Phiên trò chuyện mới") -> ChatSession:
         """Tạo một phiên trò chuyện mới cho người dùng."""
@@ -57,17 +78,24 @@ class ChatService:
             if new_title:
                 await self.chat_repo.update_session_title(session, new_title)
 
-        # 1. Lưu tin nhắn của User trước
+        # 1. Lấy lịch sử trước đó để giữ ngữ cảnh hội thoại nhiều lượt
+        prior_messages = await self.chat_repo.get_session_messages(session_id=session_id)
+        history = [{"sender": m.sender, "content": m.content} for m in prior_messages]
+
+        # 2. Lưu tin nhắn của User trước
         user_msg = await self.chat_repo.create_message(
             session_id=session_id,
             sender="user",
             content=content
         )
 
-        # 2. Gọi Mock AI Service sinh câu trả lời
+        # 3. Gọi Gemini AI Service sinh câu trả lời
+        articles_context = await self.build_articles_context()
         ai_reply = await self.ai_service.generate_reply(
             session_id=session_id,
-            user_message=content
+            user_message=content,
+            history=history,
+            articles_context=articles_context,
         )
 
         # 3. Lưu tin nhắn của Assistant và cập nhật mốc thời gian session

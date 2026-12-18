@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Query, status
-from app.api.deps import get_current_user, get_chat_service
+from app.api.deps import get_ai_service, get_current_user, get_chat_service
+from app.core.exceptions import BadRequestException
 from app.models.user import User
 from app.schemas.chat import (
     ChatSessionCreate,
@@ -8,10 +9,39 @@ from app.schemas.chat import (
     ChatMessageCreate,
     ChatMessageResponse,
     ChatHistoryResponse,
+    ChatStatusResponse,
+    GuestChatRequest,
+    GuestChatResponse,
 )
+from app.services.ai_service import AIService
 from app.services.chat_service import ChatService
 
 router = APIRouter()
+
+
+@router.get("/status", response_model=ChatStatusResponse, summary="Kiểm tra trạng thái trợ lý AI")
+async def get_chat_status(ai_service: AIService = Depends(get_ai_service)):
+    return ChatStatusResponse(ai_configured=ai_service.is_configured, model=ai_service.model)
+
+
+@router.post("/ask", response_model=GuestChatResponse, summary="Hỏi đáp trực tiếp với Trợ lý AI E-Spirit (không cần đăng nhập)")
+async def ask_assistant(
+    payload: GuestChatRequest,
+    ai_service: AIService = Depends(get_ai_service),
+    chat_service: ChatService = Depends(get_chat_service),
+):
+    message = payload.message.strip()
+    if not message:
+        raise BadRequestException("Vui lòng nhập câu hỏi.")
+    articles_context = await chat_service.build_articles_context()
+    history = [{"sender": t.sender, "content": t.content} for t in payload.history]
+    reply, interaction_id, using_ai = await ai_service.generate_chat_reply(
+        user_message=message,
+        history=history,
+        previous_interaction_id=payload.previous_interaction_id,
+        articles_context=articles_context,
+    )
+    return GuestChatResponse(reply=reply, interaction_id=interaction_id, using_ai=using_ai)
 
 
 @router.get("/sessions", response_model=ChatSessionListResponse, summary="Lấy danh sách các phiên trò chuyện")

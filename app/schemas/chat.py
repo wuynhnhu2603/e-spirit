@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional, List
+from typing import Literal, Optional, List
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -46,3 +46,25 @@ class ChatHistoryResponse(BaseModel):
     session_id: int
     session_title: str
     messages: List[ChatMessageResponse]
+
+
+class GuestChatTurn(BaseModel):
+    sender: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=10000)
+
+
+class GuestChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=4000)
+    history: List[GuestChatTurn] = Field(default_factory=list, max_length=20)
+    previous_interaction_id: Optional[str] = Field(default=None, max_length=200)
+
+
+class GuestChatResponse(BaseModel):
+    reply: str
+    interaction_id: Optional[str] = None
+    using_ai: bool = False
+
+
+class ChatStatusResponse(BaseModel):
+    ai_configured: bool
+    model: str

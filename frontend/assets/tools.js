@@ -105,18 +105,190 @@ export async function calendar() {
   }
 }
 
+function formatMessage(text) {
+  return esc(text)
+    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(\/articles\/[a-zA-Z0-9_-]+)/g, '<a href="$1">$1</a>')
+}
+
+function renderMessageRows(container, rows) {
+  container.innerHTML = rows.length
+    ? rows.map(m =>
+        '<div class="message ' + (m.sender === 'user' ? 'mine' : '') + '">' +
+        '<span class="message-sender">' + (m.sender === 'user' ? 'Bạn' : 'E-Spirit') + '</span>' +
+        formatMessage(m.content) +
+        '</div>'
+      ).join('')
+    : empty('Chưa có tin nhắn. Hãy đặt câu hỏi về nghi lễ, lễ vật hoặc văn khấn.')
+  container.scrollTop = container.scrollHeight
+}
+
+const SUGGESTIONS = [
+  'Chuẩn bị lễ vật cúng Giỗ Đầu gồm những gì?',
+  'Hôm nay âm lịch là ngày nào, có cần lưu ý gì không?',
+  'Cách bày mâm cúng gia tiên ngày giỗ sao cho đúng?',
+  'Những điều kiêng kỵ cần tránh khi làm lễ cúng giỗ?',
+]
+
+function guestChat(statusInfo) {
+  const KEY = 'espirit:guest-chat:v1'
+  let store = {activeId: null, sessions: []}
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || 'null')
+    if (saved && Array.isArray(saved.sessions)) store = saved
+  } catch {}
+
+  function createLocalSession() {
+    const s = {id: Date.now(), title: 'Cuộc trò chuyện mới', interactionId: null, messages: []}
+    store.sessions.unshift(s)
+    store.activeId = s.id
+    saveStore()
+    return s
+  }
+
+  function saveStore() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(store))
+    } catch {}
+  }
+
+  if (!store.sessions.length) createLocalSession()
+  if (!store.sessions.some(s => s.id === store.activeId)) {
+    store.activeId = store.sessions[0].id
+  }
+
+  const aiBadge = statusInfo?.ai_configured
+    ? '<span class="status-pill is-published">Google Gemini AI</span>'
+    : '<span class="status-pill is-pending">Chế độ mẫu (chưa gắn GEMINI_API_KEY)</span>'
+
+  function render() {
+    const current = store.sessions.find(s => s.id === store.activeId) || store.sessions[0]
+    main.innerHTML =
+      crumbs('Trợ lý') +
+      '<div class="split section-head"><h1>Trợ lý E-Spirit</h1>' + aiBadge + '</div>' +
+      '<p class="hint">Hỏi đáp về nghi lễ thờ cúng, lễ vật, cách bày trí, văn khấn và lịch âm Việt Nam.</p>' +
+      '<div class="chatlayout">' +
+      '<aside class="panel stack chat-sidebar">' +
+      '<button type="button" id="new-local">+ Cuộc trò chuyện mới</button>' +
+      '<div class="session-list">' +
+      store.sessions.map(s =>
+        '<button type="button" class="plain session-link' + (s.id === current.id ? ' is-active' : '') + '" data-sid="' + s.id + '">' + esc(s.title) + '</button>'
+      ).join('') +
+      '</div>' +
+      '</aside>' +
+      '<section class="panel stack">' +
+      '<div class="split">' +
+      '<h2>' + esc(current.title) + '</h2>' +
+      (current.messages.length ? '<button type="button" class="secondary" id="delete-local">Xóa cuộc trò chuyện</button>' : '') +
+      '</div>' +
+      '<div class="messages" aria-live="polite"></div>' +
+      (!current.messages.length
+        ? '<div class="chips chat-suggestions">' +
+          SUGGESTIONS.map(q => '<button type="button" class="chip" data-suggest="' + esc(q) + '">' + esc(q) + '</button>').join('') +
+          '</div>'
+        : '') +
+      '<form id="send" class="stack">' +
+      '<label>Câu hỏi của bạn<textarea name="content" required maxlength="4000" placeholder="Mâm cúng cần chuẩn bị lễ vật gì?"></textarea></label>' +
+      errorBox +
+      '<div class="actions"><button type="submit">Gửi câu hỏi</button></div>' +
+      '</form>' +
+      '</section>' +
+      '</div>'
+
+    const messagesEl = main.querySelector('.messages')
+    renderMessageRows(messagesEl, current.messages)
+
+    main.querySelector('#new-local').onclick = () => {
+      createLocalSession()
+      render()
+    }
+
+    main.querySelectorAll('[data-sid]').forEach(btn => {
+      btn.onclick = () => {
+        store.activeId = Number(btn.dataset.sid)
+        saveStore()
+        render()
+      }
+    })
+
+    const delBtn = main.querySelector('#delete-local')
+    if (delBtn) {
+      delBtn.onclick = () => {
+        if (!confirm('Xóa cuộc trò chuyện này?')) return
+        store.sessions = store.sessions.filter(s => s.id !== current.id)
+        if (!store.sessions.length) createLocalSession()
+        else store.activeId = store.sessions[0].id
+        saveStore()
+        render()
+      }
+    }
+
+    const form = main.querySelector('#send')
+    const textarea = form.querySelector('textarea')
+    main.querySelectorAll('[data-suggest]').forEach(btn => {
+      btn.onclick = () => {
+        textarea.value = btn.dataset.suggest
+        form.requestSubmit()
+      }
+    })
+
+    textarea.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault()
+        form.requestSubmit()
+      }
+    })
+
+    submit(form, async data => {
+      const content = String(data.get('content') || '').trim()
+      if (!content) throw new Error('Hãy nhập câu hỏi.')
+
+      const priorHistory = current.messages.map(m => ({sender: m.sender, content: m.content}))
+      if (!current.messages.length) {
+        current.title = content.slice(0, 40) + (content.length > 40 ? '…' : '')
+      }
+      current.messages.push({sender: 'user', content})
+      saveStore()
+      renderMessageRows(messagesEl, current.messages)
+      form.reset()
+
+      const res = await api('/chat/ask', 'POST', {
+        message: content,
+        history: priorHistory,
+        previous_interaction_id: current.interactionId || null,
+      })
+      current.interactionId = res.interaction_id || current.interactionId
+      current.messages.push({sender: 'assistant', content: res.reply})
+      saveStore()
+      render()
+      main.querySelector('#send textarea')?.focus()
+    })
+  }
+
+  render()
+}
+
 export async function chat() {
   pageTitle('Trợ lý E-Spirit')
+  const statusInfo = await api('/chat/status').catch(() => ({ai_configured: false}))
+  if (!sessionStorage.getItem('token')) {
+    guestChat(statusInfo)
+    return
+  }
+
   const path = '/chat/sessions'
   const offset = Math.max(0, Number(qs.get('skip')) || 0)
   const {items, total} = await api(path + '?limit=20&skip=' + offset, 'GET', undefined, true)
   const id = Number(qs.get('session') || items[0]?.id) || null
   const history = id ? await api(path + '/' + id + '/messages', 'GET', undefined, true) : null
+  const aiBadge = statusInfo?.ai_configured
+    ? '<span class="status-pill is-published">Google Gemini AI</span>'
+    : '<span class="status-pill is-pending">Chế độ mẫu (chưa gắn GEMINI_API_KEY)</span>'
 
   main.innerHTML =
     crumbs('Trợ lý') +
-    '<h1>Trợ lý E-Spirit</h1>' +
-    '<p class="hint">Bản demo trả lời mẫu theo từ khóa. Bạn có thể hỏi về lễ vật hoặc văn khấn.</p>' +
+    '<div class="split section-head"><h1>Trợ lý E-Spirit</h1>' + aiBadge + '</div>' +
+    '<p class="hint">Hỏi đáp về nghi lễ thờ cúng, lễ vật, cách bày trí, văn khấn và lịch âm Việt Nam.</p>' +
     '<div class="chatlayout">' +
     '<aside class="panel stack chat-sidebar">' +
     '<form id="new"><button type="submit">+ Cuộc trò chuyện mới</button>' + errorBox + '</form>' +
@@ -148,18 +320,7 @@ export async function chat() {
 
   let active = id
   const messages = main.querySelector('.messages')
-  function draw(rows) {
-    messages.innerHTML = rows.length
-      ? rows.map(m =>
-          '<div class="message ' + (m.sender === 'user' ? 'mine' : '') + '">' +
-          '<span class="message-sender">' + (m.sender === 'user' ? 'Bạn' : 'E-Spirit') + '</span>' +
-          esc(m.content) +
-          '</div>'
-        ).join('')
-      : empty('Chưa có tin nhắn.')
-    messages.scrollTop = messages.scrollHeight
-  }
-  draw(history?.messages || [])
+  renderMessageRows(messages, history?.messages || [])
 
   submit(main.querySelector('#new'), async () => {
     const s = await api(path, 'POST', {}, true)

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
 
+    # Cấu hình Google AI Studio (Gemini API)
+    GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-4-hydrogen"
+
 
     @property
     def DATABASE_URL(self) -> str:

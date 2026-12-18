@@ -43,9 +43,10 @@ def get_storage_service() -> StorageService:
 def get_chat_service(
     chat_repo: ChatRepository = Depends(get_chat_repository),
     ai_service: AIService = Depends(get_ai_service),
+    db: AsyncSession = Depends(get_db),
 ) -> ChatService:
     """Dependency provider cho ChatService."""
-    return ChatService(chat_repo=chat_repo, ai_service=ai_service)
+    return ChatService(chat_repo=chat_repo, ai_service=ai_service, content_repo=ContentRepository(db))
 
 
 def get_auth_service(user_repo: UserRepository = Depends(get_user_repository)) -> AuthService:

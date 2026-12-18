@@ -1252,6 +1252,9 @@ dialog::backdrop {
 
 .session-link {
   display: block;
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
   padding: 10px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
@@ -1263,6 +1266,12 @@ dialog::backdrop {
   overflow: hidden;
   text-overflow: ellipsis;
   transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chat-suggestions .chip {
+  text-align: left;
+  white-space: normal;
+  line-height: 1.4;
 }
 
 .session-link:hover {

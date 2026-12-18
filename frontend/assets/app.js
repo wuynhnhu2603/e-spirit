@@ -75,7 +75,7 @@ async function start() {
     return
   }
 
-  if (!user && (path.startsWith('/admin/') || path === '/chat')) {
+  if (!user && path.startsWith('/admin/')) {
     location.replace('/login?next=' + encodeURIComponent(path))
     return
   }
