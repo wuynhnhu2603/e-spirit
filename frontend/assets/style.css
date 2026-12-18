@@ -1216,6 +1216,48 @@ dialog::backdrop {
   border-top: 0;
 }
 
+.date-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.date-input-wrap input[name="date"] {
+  padding-right: 42px;
+  font-variant-numeric: tabular-nums;
+}
+
+.date-picker-proxy {
+  position: absolute;
+  right: 6px;
+  width: 32px !important;
+  height: 32px !important;
+  opacity: 0;
+  pointer-events: none;
+  padding: 0;
+  border: 0;
+}
+
+.date-picker-btn {
+  position: absolute;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: var(--radius-sm);
+}
+
+.date-picker-btn:hover {
+  background: var(--light);
+  color: var(--accent);
+}
+
 .converter-output {
   flex-basis: 100%;
   display: grid;

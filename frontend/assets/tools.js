@@ -47,7 +47,15 @@ export async function calendar() {
     '<section class="panel block stack">' +
     '<h2>Đổi ngày âm dương</h2>' +
     '<form id="solar" class="row converter-form">' +
-    '<label>Ngày dương lịch<input required type="date" min="1800-01-01" max="2199-12-31" name="date"></label>' +
+    '<label>Ngày dương lịch' +
+    '<span class="date-input-wrap">' +
+    '<input required type="text" inputmode="numeric" maxlength="10" placeholder="ngày/tháng/năm (vd: 29/12/2026)" name="date" autocomplete="off">' +
+    '<input type="date" class="date-picker-proxy" min="1800-01-01" max="2199-12-31" aria-hidden="true" tabindex="-1">' +
+    '<button type="button" class="date-picker-btn" aria-label="Chọn ngày từ lịch" title="Chọn ngày từ lịch">' +
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' +
+    '</button>' +
+    '</span>' +
+    '</label>' +
     '<button type="submit">Đổi sang âm lịch</button>' +
     '<div class="converter-output">' + errorBox + '<output></output></div>' +
     '</form>' +
@@ -86,13 +94,63 @@ export async function calendar() {
   }
   show(selected)
 
+  const solarForm = main.querySelector('#solar')
+  const solarText = solarForm.querySelector('input[name="date"]')
+  const solarPicker = solarForm.querySelector('.date-picker-proxy')
+  const solarPickerBtn = solarForm.querySelector('.date-picker-btn')
+
+  function parseSolarDmy(raw) {
+    const m = String(raw || '').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/)
+    if (!m) return null
+    const day = Number(m[1])
+    const month = Number(m[2])
+    const y = Number(m[3])
+    if (y < 1800 || y > 2199) return null
+    const dt = new Date(Date.UTC(y, month - 1, day))
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) return null
+    return `${String(y).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+  }
+
+  solarText.addEventListener('input', () => {
+    const digits = solarText.value.replace(/\D/g, '').slice(0, 8)
+    let formatted = digits.slice(0, 2)
+    if (digits.length > 2) formatted += '/' + digits.slice(2, 4)
+    if (digits.length > 4) formatted += '/' + digits.slice(4, 8)
+    if (solarText.value !== formatted) solarText.value = formatted
+    const iso = parseSolarDmy(formatted)
+    if (iso) solarPicker.value = iso
+  })
+
+  solarPicker.addEventListener('change', () => {
+    if (solarPicker.value) {
+      solarText.value = solarPicker.value.split('-').reverse().join('/')
+    }
+  })
+
+  solarPickerBtn.addEventListener('click', () => {
+    const iso = parseSolarDmy(solarText.value)
+    if (iso) solarPicker.value = iso
+    if (typeof solarPicker.showPicker === 'function') {
+      try {
+        solarPicker.showPicker()
+        return
+      } catch {}
+    }
+    solarPicker.focus()
+    solarPicker.click()
+  })
+
   for (const id of ['solar', 'lunar']) {
     const form = main.querySelector('#' + id)
     submit(form, async data => {
       const output = form.querySelector('output')
       output.textContent = ''
       if (id === 'solar') {
-        const d = await api('/calendar/convert-solar?date=' + data.get('date'))
+        const isoDate = parseSolarDmy(data.get('date'))
+        if (!isoDate) {
+          throw new Error('Hãy nhập ngày dương lịch hợp lệ theo định dạng ngày/tháng/năm (ví dụ: 29/12/2026).')
+        }
+        const d = await api('/calendar/convert-solar?date=' + isoDate)
         output.textContent = 'Âm lịch · ' + d.lunar_day + '/' + d.lunar_month + '/' + d.lunar_year + (d.is_leap_month ? ' (tháng nhuận)' : '')
       } else {
         const p = new URLSearchParams(data)
