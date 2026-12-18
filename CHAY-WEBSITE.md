@@ -27,12 +27,16 @@ Trong `.env`, điền các giá trị sau.
 | SECRET_KEY | Khóa bí mật của backend. Với dự án mới, tạo bằng lệnh bên dưới |
 | ADMIN_USERNAME, ADMIN_EMAIL, ADMIN_PASSWORD | Thông tin tạo admin duy nhất. Dùng email đúng định dạng và mật khẩu từ 8 ký tự |
 | PUBLIC_SITE_URL | Để trống khi chạy trên máy. Khi triển khai, có thể điền địa chỉ công khai của website |
+| GEMINI_API_KEY | Khóa API AI, chỉ đặt ở backend hoặc phần Environment của Render; không đưa vào frontend hay Git |
+| GEMINI_MODEL | Tùy chọn; tên model AI. Có thể để trống để dùng giá trị mặc định |
 
 Tạo khóa cho một môi trường mới bằng lệnh này rồi chép kết quả vào SECRET_KEY trong .env.
 
 ```powershell
 .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
 ```
+
+Khi triển khai trên Render, mở **Dashboard → dịch vụ web → Environment**, thêm `GEMINI_API_KEY` với khóa mới, lưu và triển khai lại dịch vụ. Khóa từng được gửi trong tin nhắn hoặc đưa vào Git cần được thu hồi trước; không dùng lại khóa đã lộ.
 
 Nếu dùng MySQL mới, tạo database trước trong MySQL Workbench. Ví dụ dưới đây dùng tên `espirit`, tương ứng `MYSQL_DB=espirit`.
 

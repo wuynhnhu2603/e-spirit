@@ -1,7 +1,7 @@
 import {main, api, esc, pageTitle, submit, errorBox, failure, safeNext} from './common.js'
 import {home, list, detail} from './public.js'
 import {articles, feedback, editor, homeConfig, accountManager} from './admin.js'
-import {calendar, chat} from './tools.js'
+import {calendar, chat, floatingChat} from './tools.js'
 
 const path = location.pathname.replace(/\/$/, '') || '/'
 
@@ -94,15 +94,15 @@ async function start() {
   } else if (user) {
     const account = document.querySelector('#account')
     account.innerHTML =
-      (user.role === 'admin'
-        ? '<a href="/admin/articles">Quản trị</a>'
-        : '<span class="account-name">' + esc(user.username) + '</span>') +
+      '<span class="account-name">' + esc(user.username) + '</span>' +
       '<button type="button" class="plain">Đăng xuất</button>'
     account.querySelector('button').onclick = () => {
       sessionStorage.removeItem('token')
       location.assign('/')
     }
   }
+
+  if (!path.startsWith('/admin/') && path !== '/chat') floatingChat()
 
   document.querySelectorAll('header nav a').forEach(a => {
     const isAdminArticlesMatch = isAdminArea && a.pathname === '/admin/articles' && path.startsWith('/admin/articles')
