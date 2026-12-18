@@ -11,6 +11,7 @@ WORKDIR /app
 # Cài đặt dependencies hệ thống cần thiết để build các python package (aiomysql/cryptography)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    ca-certificates \
     default-libmysqlclient-dev \
     && rm -rf /var/lib/apt/lists/*
 
