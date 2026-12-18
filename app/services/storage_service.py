@@ -26,10 +26,14 @@ class StorageService:
     Hỗ trợ validate định dạng, dung lượng và tự động resize/crop ảnh 300x300.
     """
     def __init__(self):
+        placeholders = {"your_cloud_name", "your_api_key", "your_api_secret"}
         if (
             settings.CLOUDINARY_CLOUD_NAME
             and settings.CLOUDINARY_API_KEY
             and settings.CLOUDINARY_API_SECRET
+            and settings.CLOUDINARY_CLOUD_NAME not in placeholders
+            and settings.CLOUDINARY_API_KEY not in placeholders
+            and settings.CLOUDINARY_API_SECRET not in placeholders
         ):
             cloudinary.config(
                 cloud_name=settings.CLOUDINARY_CLOUD_NAME,
@@ -109,6 +113,27 @@ class StorageService:
             )
         if file_size == 0:
             raise BadRequestException("File ảnh tải lên rỗng. Vui lòng chọn một file hợp lệ.")
+
+        if self.is_configured:
+            def _sync_upload():
+                import io
+                return cloudinary.uploader.upload(
+                    io.BytesIO(file_bytes),
+                    folder=f"e_spirit/{subdir}",
+                    public_id=uuid4().hex,
+                    transformation=[{"quality": "auto", "fetch_format": "auto"}],
+                )
+
+            try:
+                upload_result = await asyncio.to_thread(_sync_upload)
+                secure_url = upload_result.get("secure_url")
+                if not secure_url:
+                    raise BadRequestException("Không thể nhận đường dẫn ảnh an toàn từ Cloudinary.")
+                return secure_url
+            except Exception as e:
+                if isinstance(e, BadRequestException):
+                    raise e
+                raise BadRequestException(f"Lỗi khi tải ảnh lên Cloudinary: {str(e)}")
 
         uploads_dir = Path(__file__).resolve().parents[2] / "uploads" / subdir
         uploads_dir.mkdir(parents=True, exist_ok=True)

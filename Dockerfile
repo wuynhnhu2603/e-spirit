@@ -21,8 +21,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy toàn bộ mã nguồn vào thư mục làm việc
 COPY . .
 
-# Đảm bảo file entrypoint.sh có quyền thực thi trong container
-RUN chmod +x entrypoint.sh
+# Đảm bảo file entrypoint.sh dùng LF và có quyền thực thi trong container
+RUN sed -i 's/\r$//' entrypoint.sh && chmod +x entrypoint.sh
 
 # Cấu hình cổng chạy mặc định của container
 EXPOSE 8000
