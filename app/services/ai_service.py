@@ -3,12 +3,15 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from google import genai
+from google.genai import types
 
 from app.core.config import settings
 from app.core.exceptions import BadRequestException
 from app.utils.lunar_calendar import get_lunar_context_for_prompt
 
 logger = logging.getLogger(__name__)
+
+_FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 _BASE_SYSTEM_INSTRUCTION = (
     "Bạn là Trợ lý văn hóa và nghi lễ thờ cúng truyền thống Việt Nam của nền tảng E-Spirit.\n"
@@ -53,6 +56,59 @@ class AIService:
         steps.append({"type": "user_input", "content": [{"type": "text", "text": user_message}]})
         return steps
 
+    @staticmethod
+    def _generation_config_for(model: str) -> Dict[str, Any]:
+        if model.startswith("gemini-4"):
+            return {"thinking_level": "low"}
+        if "flash-lite" in model or "3.6-flash" in model:
+            return {"thinking_level": "minimal"}
+        return {"thinking_level": "low"}
+
+    def _create_client(self) -> genai.Client:
+        return genai.Client(
+            api_key=self.api_key,
+            http_options=types.HttpOptions(
+                timeout=15000,
+                retry_options=types.HttpRetryOptions(attempts=2),
+            ),
+        )
+
+    async def _invoke_model(
+        self,
+        client: genai.Client,
+        model: str,
+        user_message: str,
+        history: Optional[List[Dict[str, str]]],
+        previous_interaction_id: Optional[str],
+        system_instruction: str,
+    ) -> Any:
+        gen_cfg = self._generation_config_for(model)
+        if previous_interaction_id:
+            try:
+                return await asyncio.wait_for(
+                    client.aio.interactions.create(
+                        model=model,
+                        input=user_message,
+                        previous_interaction_id=previous_interaction_id,
+                        system_instruction=system_instruction,
+                        generation_config=gen_cfg,
+                    ),
+                    timeout=18.0,
+                )
+            except Exception as exc:
+                logger.warning("previous_interaction_id failed on %s, falling back to history input: %s", model, exc)
+
+        payload_input: Any = self._build_turns_input(history, user_message) if history else user_message
+        return await asyncio.wait_for(
+            client.aio.interactions.create(
+                model=model,
+                input=payload_input,
+                system_instruction=system_instruction,
+                generation_config=gen_cfg,
+            ),
+            timeout=18.0,
+        )
+
     async def generate_chat_reply(
         self,
         user_message: str,
@@ -70,43 +126,42 @@ class AIService:
             return self._mock_reply(cleaned), None, False
 
         system_instruction = self._build_system_instruction(articles_context)
-        client = genai.Client(api_key=self.api_key)
+        client = self._create_client()
+        models_to_try = [self.model]
+        if self.model != _FALLBACK_MODEL:
+            models_to_try.append(_FALLBACK_MODEL)
 
-        try:
-            interaction = None
-            if previous_interaction_id:
-                try:
-                    interaction = await client.aio.interactions.create(
-                        model=self.model,
-                        input=cleaned,
-                        previous_interaction_id=previous_interaction_id,
-                        system_instruction=system_instruction,
-                    )
-                except Exception as exc:
-                    logger.warning("previous_interaction_id failed, falling back to history input: %s", exc)
-                    interaction = None
-
-            if interaction is None:
-                payload_input: Any = (
-                    self._build_turns_input(history, cleaned) if history else cleaned
-                )
-                interaction = await client.aio.interactions.create(
-                    model=self.model,
-                    input=payload_input,
+        last_error: Optional[Exception] = None
+        for idx, model_name in enumerate(models_to_try):
+            try:
+                interaction = await self._invoke_model(
+                    client=client,
+                    model=model_name,
+                    user_message=cleaned,
+                    history=history,
+                    previous_interaction_id=previous_interaction_id if idx == 0 else None,
                     system_instruction=system_instruction,
                 )
+                reply_text = (getattr(interaction, "output_text", None) or "").strip()
+                if not reply_text:
+                    raise BadRequestException("Trợ lý AI chưa trả về nội dung phản hồi. Vui lòng thử lại.")
+                return reply_text, getattr(interaction, "id", None), True
+            except BadRequestException:
+                raise
+            except Exception as exc:
+                last_error = exc
+                logger.warning("Gemini model %s failed: %s: %s", model_name, type(exc).__name__, exc)
+                msg_lower = str(exc).lower()
+                if "api_key_invalid" in msg_lower or "api key not valid" in msg_lower:
+                    raise BadRequestException("GEMINI_API_KEY chưa hợp lệ. Hãy kiểm tra lại khóa trong biến môi trường.")
 
-            reply_text = (getattr(interaction, "output_text", None) or "").strip()
-            if not reply_text:
-                raise BadRequestException("Trợ lý AI chưa trả về nội dung phản hồi. Vui lòng thử lại.")
-            return reply_text, getattr(interaction, "id", None), True
-        except BadRequestException:
-            raise
-        except Exception as exc:
-            logger.exception("Gemini API request failed: %s", exc)
-            raise BadRequestException(
-                "Không thể kết nối tới Google AI Studio (Gemini API). Vui lòng kiểm tra GEMINI_API_KEY hoặc thử lại sau."
-            )
+        if isinstance(last_error, asyncio.TimeoutError):
+            raise BadRequestException("Google AI Studio phản hồi quá lâu. Vui lòng thử lại sau ít giây.")
+        if last_error and ("429" in str(last_error) or "quota" in str(last_error).lower() or "rate" in str(last_error).lower()):
+            raise BadRequestException("API key Google AI Studio đang chạm giới hạn lượt gọi. Vui lòng thử lại sau ít phút.")
+        raise BadRequestException(
+            "Không thể kết nối tới Google AI Studio (Gemini API). Vui lòng kiểm tra GEMINI_API_KEY hoặc thử lại sau."
+        )
 
     async def generate_reply(
         self,

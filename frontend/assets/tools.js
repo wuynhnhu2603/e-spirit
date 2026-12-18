@@ -249,19 +249,27 @@ function guestChat(statusInfo) {
       }
       current.messages.push({sender: 'user', content})
       saveStore()
-      renderMessageRows(messagesEl, current.messages)
+      renderMessageRows(messagesEl, [
+        ...current.messages,
+        {sender: 'assistant', content: 'Đang suy nghĩ câu trả lời…'},
+      ])
       form.reset()
 
-      const res = await api('/chat/ask', 'POST', {
-        message: content,
-        history: priorHistory,
-        previous_interaction_id: current.interactionId || null,
-      })
-      current.interactionId = res.interaction_id || current.interactionId
-      current.messages.push({sender: 'assistant', content: res.reply})
-      saveStore()
-      render()
-      main.querySelector('#send textarea')?.focus()
+      try {
+        const res = await api('/chat/ask', 'POST', {
+          message: content,
+          history: priorHistory,
+          previous_interaction_id: current.interactionId || null,
+        })
+        current.interactionId = res.interaction_id || current.interactionId
+        current.messages.push({sender: 'assistant', content: res.reply})
+        saveStore()
+        render()
+        main.querySelector('#send textarea')?.focus()
+      } catch (err) {
+        renderMessageRows(messagesEl, current.messages)
+        throw err
+      }
     })
   }
 
