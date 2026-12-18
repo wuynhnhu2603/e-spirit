@@ -72,6 +72,14 @@ app.mount("/assets", StaticFiles(directory=frontend / "assets"), name="frontend-
 app.mount("/uploads", StaticFiles(directory=uploads_dir), name="uploaded-media")
 
 
+@app.middleware("http")
+async def asset_cache_headers(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/assets/") and "cache-control" not in response.headers:
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
+
 async def web_page():
     return FileResponse(frontend / "index.html", headers={"Cache-Control": "no-cache"})
 

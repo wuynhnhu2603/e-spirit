@@ -1,7 +1,7 @@
-import {main, api, esc, pageTitle, submit, errorBox, failure, safeNext} from './common.js'
-import {home, list, detail} from './public.js'
-import {articles, feedback, editor, homeConfig, accountManager} from './admin.js'
-import {calendar, chat} from './tools.js'
+import {main, api, esc, pageTitle, submit, errorBox, failure, safeNext} from './common.js?v=20261219'
+import {home, list, detail} from './public.js?v=20261219'
+import {articles, feedback, editor, homeConfig, accountManager} from './admin.js?v=20261219'
+import {calendar, chat} from './tools.js?v=20261219'
 
 const path = location.pathname.replace(/\/$/, '') || '/'
 

@@ -1,7 +1,7 @@
 import {
   main, api, esc, httpUrl, mediaUrl, articlePath, dateText, pageTitle, empty,
   filterForm, catalogs, qs, pager, listParams, crumbs, errorBox, submit,
-} from './common.js'
+} from './common.js?v=20261219'
 
 const DETAIL_SECTIONS = [
   ['overview', 'Tổng quan và ý nghĩa'],

@@ -1,7 +1,7 @@
 import {
   main, api, qs, esc, mediaUrl, uploadImage, pageTitle, fields, filterForm, catalogs, opt, empty,
   pager, listParams, dateText, errorBox, submit, failure,
-} from './common.js'
+} from './common.js?v=20261219'
 
 const FLASH_KEY = 'espirit:flash'
 

@@ -1,4 +1,4 @@
-import {main, qs, api, esc, pageTitle, crumbs, submit, errorBox, empty, failure} from './common.js'
+import {main, qs, api, esc, pageTitle, crumbs, submit, errorBox, empty, failure} from './common.js?v=20261219'
 
 export async function calendar() {
   pageTitle('Lịch âm dương')
