@@ -130,7 +130,7 @@ const SUGGESTIONS = [
   'Những điều kiêng kỵ cần tránh khi làm lễ cúng giỗ?',
 ]
 
-function guestChat(statusInfo) {
+function guestChat() {
   const KEY = 'espirit:guest-chat:v1'
   let store = {activeId: null, sessions: []}
   try {
@@ -157,15 +157,11 @@ function guestChat(statusInfo) {
     store.activeId = store.sessions[0].id
   }
 
-  const aiBadge = statusInfo?.ai_configured
-    ? '<span class="status-pill is-published">Google Gemini AI</span>'
-    : '<span class="status-pill is-pending">Chế độ mẫu (chưa gắn GEMINI_API_KEY)</span>'
-
   function render() {
     const current = store.sessions.find(s => s.id === store.activeId) || store.sessions[0]
     main.innerHTML =
       crumbs('Trợ lý') +
-      '<div class="split section-head"><h1>Trợ lý E-Spirit</h1>' + aiBadge + '</div>' +
+      '<div class="section-head"><h1>Trợ lý E-Spirit</h1></div>' +
       '<p class="hint">Hỏi đáp về nghi lễ thờ cúng, lễ vật, cách bày trí, văn khấn và lịch âm Việt Nam.</p>' +
       '<div class="chatlayout">' +
       '<aside class="panel stack chat-sidebar">' +
@@ -278,9 +274,8 @@ function guestChat(statusInfo) {
 
 export async function chat() {
   pageTitle('Trợ lý E-Spirit')
-  const statusInfo = await api('/chat/status').catch(() => ({ai_configured: false}))
   if (!sessionStorage.getItem('token')) {
-    guestChat(statusInfo)
+    guestChat()
     return
   }
 
@@ -289,13 +284,9 @@ export async function chat() {
   const {items, total} = await api(path + '?limit=20&skip=' + offset, 'GET', undefined, true)
   const id = Number(qs.get('session') || items[0]?.id) || null
   const history = id ? await api(path + '/' + id + '/messages', 'GET', undefined, true) : null
-  const aiBadge = statusInfo?.ai_configured
-    ? '<span class="status-pill is-published">Google Gemini AI</span>'
-    : '<span class="status-pill is-pending">Chế độ mẫu (chưa gắn GEMINI_API_KEY)</span>'
-
   main.innerHTML =
     crumbs('Trợ lý') +
-    '<div class="split section-head"><h1>Trợ lý E-Spirit</h1>' + aiBadge + '</div>' +
+    '<div class="section-head"><h1>Trợ lý E-Spirit</h1></div>' +
     '<p class="hint">Hỏi đáp về nghi lễ thờ cúng, lễ vật, cách bày trí, văn khấn và lịch âm Việt Nam.</p>' +
     '<div class="chatlayout">' +
     '<aside class="panel stack chat-sidebar">' +
@@ -363,4 +354,72 @@ export async function chat() {
       }
     }
   }
+}
+
+export function floatingChat() {
+  const widget = document.createElement('section')
+  widget.className = 'floating-chat'
+  widget.innerHTML =
+    '<button type="button" class="floating-chat-toggle" aria-expanded="false" aria-controls="floating-chat-panel">' +
+    'Hỏi E-Spirit</button>' +
+    '<div class="floating-chat-panel" id="floating-chat-panel" hidden>' +
+    '<div class="floating-chat-heading"><div><strong>Trợ lý E-Spirit</strong><small>Hỏi nhanh về nghi lễ và lịch âm</small></div>' +
+    '<button type="button" class="plain floating-chat-close" aria-label="Đóng khung trò chuyện">×</button></div>' +
+    '<div class="floating-chat-messages" aria-live="polite"><p class="hint">Xin chào! Bạn muốn tìm hiểu điều gì?</p></div>' +
+    '<form class="floating-chat-form">' +
+    '<label class="sr-only" for="floating-chat-input">Câu hỏi của bạn</label>' +
+    '<textarea id="floating-chat-input" name="content" rows="2" required maxlength="4000" placeholder="Nhập câu hỏi…"></textarea>' +
+    '<p class="error" role="alert"></p>' +
+    '<div class="floating-chat-actions"><a href="/chat">Mở trợ lý đầy đủ</a><button type="submit">Gửi</button></div>' +
+    '</form>' +
+    '</div>'
+  document.body.append(widget)
+
+  const toggle = widget.querySelector('.floating-chat-toggle')
+  const panel = widget.querySelector('.floating-chat-panel')
+  const messages = widget.querySelector('.floating-chat-messages')
+  const form = widget.querySelector('form')
+  const textarea = form.querySelector('textarea')
+  const conversation = []
+
+  function render() {
+    messages.innerHTML = conversation.map(m =>
+      '<div class="floating-chat-message' + (m.sender === 'user' ? ' mine' : '') + '">' +
+      '<span>' + (m.sender === 'user' ? 'Bạn' : 'E-Spirit') + '</span>' +
+      formatMessage(m.content) +
+      '</div>'
+    ).join('')
+    messages.scrollTop = messages.scrollHeight
+  }
+
+  function setOpen(open) {
+    panel.hidden = !open
+    toggle.setAttribute('aria-expanded', String(open))
+    if (open) textarea.focus()
+    else toggle.focus()
+  }
+
+  toggle.onclick = () => setOpen(panel.hidden)
+  widget.querySelector('.floating-chat-close').onclick = () => setOpen(false)
+  submit(form, async data => {
+    const content = String(data.get('content') || '').trim()
+    if (!content) throw new Error('Hãy nhập câu hỏi.')
+    const history = conversation.map(m => ({sender: m.sender, content: m.content}))
+    conversation.push({sender: 'user', content})
+    render()
+    try {
+      const response = await api('/chat/ask', 'POST', {
+        message: content,
+        history,
+      })
+      conversation.push({sender: 'assistant', content: response.reply})
+      form.reset()
+      render()
+      textarea.focus()
+    } catch (error) {
+      conversation.pop()
+      render()
+      throw error
+    }
+  })
 }
