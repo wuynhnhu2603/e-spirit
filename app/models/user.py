@@ -20,8 +20,8 @@ class User(Base):
     email = Column(String(100), unique=True, index=True, nullable=False)
     hashed_password = Column(String(255), nullable=False)
     role = Column(String(20), default="user", nullable=False)
-    # A nullable UNIQUE generated column permits many users but at most one admin.
-    admin_slot = Column(Integer, Computed("CASE WHEN LOWER(role) = 'admin' THEN 1 ELSE NULL END", persisted=True))
+    # A nullable UNIQUE virtual generated column permits many users but at most one admin.
+    admin_slot = Column(Integer, Computed("CASE WHEN LOWER(role) = 'admin' THEN 1 ELSE NULL END", persisted=False))
     __table_args__ = (Index("ux_users_single_admin", "admin_slot", unique=True),)
     avatar_url = Column(String(500), nullable=True, default=None)
     created_at = Column(DateTime(timezone=True), server_default=func.now())

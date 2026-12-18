@@ -17,7 +17,7 @@ def upgrade():
         if count > 1:
             raise RuntimeError("Có nhiều admin trong dữ liệu cũ. Hãy chọn lại một admin trước khi chạy migration; không tự xóa tài khoản.")
     op.add_column("users", sa.Column("admin_slot", sa.Integer(), sa.Computed(
-        "CASE WHEN LOWER(role) = 'admin' THEN 1 ELSE NULL END", persisted=True)))
+        "CASE WHEN LOWER(role) = 'admin' THEN 1 ELSE NULL END", persisted=False)))
     op.create_index("ux_users_single_admin", "users", ["admin_slot"], unique=True)
     for table in ("occasions", "regions"):
         op.create_table(table,
