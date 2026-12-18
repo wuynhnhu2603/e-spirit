@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     # Cấu hình Google AI Studio (Gemini API)
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-4-hydrogen"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
 
 
     @property

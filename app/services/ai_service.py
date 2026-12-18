@@ -11,13 +11,15 @@ from app.utils.lunar_calendar import get_lunar_context_for_prompt
 
 logger = logging.getLogger(__name__)
 
-_FALLBACK_MODEL = "gemini-3.5-flash-lite"
+_DEFAULT_MODEL = "gemini-3.5-flash-lite"
+_FALLBACK_MODEL = "gemini-3.6-flash"
 
 _BASE_SYSTEM_INSTRUCTION = (
     "Bạn là Trợ lý văn hóa và nghi lễ thờ cúng truyền thống Việt Nam của nền tảng E-Spirit.\n"
     "Nguyên tắc trả lời:\n"
     "- Trả lời bằng tiếng Việt tự nhiên, trang nhã, tôn trọng tín ngưỡng và phong tục tập quán ba miền Bắc - Trung - Nam.\n"
-    "- Trình bày rõ ràng, mạch lạc theo từng mục (ý nghĩa, lễ vật, cách bày trí, trình tự thực hiện, văn khấn hoặc lưu ý kiêng kỵ) khi phù hợp.\n"
+    "- Trả lời súc tích, rõ ràng theo gạch đầu dòng ngắn gọn (khoảng 150–300 chữ, chỉ viết bài văn khấn đầy đủ khi người dùng hỏi bài khấn) để phản hồi nhanh và dễ đọc.\n"
+    "- Khi phù hợp, tóm tắt các mục chính: ý nghĩa, lễ vật, cách bày trí, trình tự thực hiện hoặc lưu ý kiêng kỵ.\n"
     "- Nếu thông tin có sự khác biệt giữa các vùng miền hoặc gia đình, nhắc người dùng ưu tiên phong tục gia đình/địa phương.\n"
     "- Nếu câu hỏi liên quan đến ngày âm dương hôm nay, dựa vào ngữ cảnh thời gian được cung cấp bên dưới.\n"
     "- Nếu website có bài viết phù hợp trong danh sách bài viết được cung cấp, hãy gợi ý tên bài và đường dẫn tương đối (/articles/...) để người dùng xem chi tiết và dùng checklist lễ vật.\n"
@@ -35,7 +37,7 @@ class AIService:
     def __init__(self) -> None:
         key = (settings.GEMINI_API_KEY or "").strip()
         self.api_key = "" if key in {"", "your_gemini_api_key_here"} else key
-        self.model = (settings.GEMINI_MODEL or "gemini-4-hydrogen").strip() or "gemini-4-hydrogen"
+        self.model = (settings.GEMINI_MODEL or _DEFAULT_MODEL).strip() or _DEFAULT_MODEL
         self.is_configured = bool(self.api_key)
 
     def _build_system_instruction(self, articles_context: str = "") -> str:
@@ -68,8 +70,8 @@ class AIService:
         return genai.Client(
             api_key=self.api_key,
             http_options=types.HttpOptions(
-                timeout=15000,
-                retry_options=types.HttpRetryOptions(attempts=2),
+                timeout=25000,
+                retry_options=types.HttpRetryOptions(attempts=1),
             ),
         )
 
@@ -93,7 +95,7 @@ class AIService:
                         system_instruction=system_instruction,
                         generation_config=gen_cfg,
                     ),
-                    timeout=18.0,
+                    timeout=26.0,
                 )
             except Exception as exc:
                 logger.warning("previous_interaction_id failed on %s, falling back to history input: %s", model, exc)
@@ -106,7 +108,7 @@ class AIService:
                 system_instruction=system_instruction,
                 generation_config=gen_cfg,
             ),
-            timeout=18.0,
+            timeout=26.0,
         )
 
     async def generate_chat_reply(
@@ -127,9 +129,8 @@ class AIService:
 
         system_instruction = self._build_system_instruction(articles_context)
         client = self._create_client()
-        models_to_try = [self.model]
-        if self.model != _FALLBACK_MODEL:
-            models_to_try.append(_FALLBACK_MODEL)
+        fallback_model = _DEFAULT_MODEL if self.model != _DEFAULT_MODEL else _FALLBACK_MODEL
+        models_to_try = [self.model, fallback_model]
 
         last_error: Optional[Exception] = None
         for idx, model_name in enumerate(models_to_try):

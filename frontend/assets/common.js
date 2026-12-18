@@ -81,7 +81,7 @@ export async function api(path, method = 'GET', data, auth = false) {
     method,
     headers,
     body: data !== undefined ? JSON.stringify(data) : undefined,
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(65000),
   })
   if (r.ok) return r.status === 204 ? null : r.json()
   const e = await r.json().catch(() => ({}))
