@@ -27,19 +27,22 @@ class StorageService:
     """
     def __init__(self):
         placeholders = {"your_cloud_name", "your_api_key", "your_api_secret"}
+        cloud_name = (settings.CLOUDINARY_CLOUD_NAME or "").strip().strip('"').strip("'")
+        api_key = (settings.CLOUDINARY_API_KEY or "").strip().strip('"').strip("'")
+        api_secret = (settings.CLOUDINARY_API_SECRET or "").strip().strip('"').strip("'")
         if (
-            settings.CLOUDINARY_CLOUD_NAME
-            and settings.CLOUDINARY_API_KEY
-            and settings.CLOUDINARY_API_SECRET
-            and settings.CLOUDINARY_CLOUD_NAME not in placeholders
-            and settings.CLOUDINARY_API_KEY not in placeholders
-            and settings.CLOUDINARY_API_SECRET not in placeholders
+            cloud_name
+            and api_key
+            and api_secret
+            and cloud_name not in placeholders
+            and api_key not in placeholders
+            and api_secret not in placeholders
         ):
             cloudinary.config(
-                cloud_name=settings.CLOUDINARY_CLOUD_NAME,
-                api_key=settings.CLOUDINARY_API_KEY,
-                api_secret=settings.CLOUDINARY_API_SECRET,
-                secure=True
+                cloud_name=cloud_name,
+                api_key=api_key,
+                api_secret=api_secret,
+                secure=True,
             )
             self.is_configured = True
         else:
@@ -87,8 +90,12 @@ class StorageService:
             )
 
 
+        return await self._upload_to_cloudinary(_sync_upload)
+
+    async def _upload_to_cloudinary(self, sync_upload_fn) -> str:
+        """Chạy hàm upload đồng bộ của Cloudinary trong thread pool và chuẩn hóa lỗi."""
         try:
-            upload_result = await asyncio.to_thread(_sync_upload)
+            upload_result = await asyncio.to_thread(sync_upload_fn)
             secure_url = upload_result.get("secure_url")
             if not secure_url:
                 raise BadRequestException("Không thể nhận đường dẫn ảnh an toàn từ Cloudinary.")
@@ -96,7 +103,13 @@ class StorageService:
         except Exception as e:
             if isinstance(e, BadRequestException):
                 raise e
-            raise BadRequestException(f"Lỗi khi tải ảnh lên Cloudinary: {str(e)}")
+            err_msg = str(e)
+            if "invalid signature" in err_msg.lower():
+                raise BadRequestException(
+                    "Sai chữ ký Cloudinary (Invalid Signature): hãy kiểm tra lại đúng cặp "
+                    "CLOUDINARY_API_KEY và CLOUDINARY_API_SECRET trong biến môi trường Render (không để dư dấu cách hoặc dấu ngoặc)."
+                )
+            raise BadRequestException(f"Lỗi khi tải ảnh lên Cloudinary: {err_msg}")
 
     async def upload_article_image(self, file: UploadFile, subdir: str = "articles") -> str:
         """Validate and save an uploaded image locally under uploads/<subdir>."""
@@ -124,16 +137,7 @@ class StorageService:
                     transformation=[{"quality": "auto", "fetch_format": "auto"}],
                 )
 
-            try:
-                upload_result = await asyncio.to_thread(_sync_upload)
-                secure_url = upload_result.get("secure_url")
-                if not secure_url:
-                    raise BadRequestException("Không thể nhận đường dẫn ảnh an toàn từ Cloudinary.")
-                return secure_url
-            except Exception as e:
-                if isinstance(e, BadRequestException):
-                    raise e
-                raise BadRequestException(f"Lỗi khi tải ảnh lên Cloudinary: {str(e)}")
+            return await self._upload_to_cloudinary(_sync_upload)
 
         uploads_dir = Path(__file__).resolve().parents[2] / "uploads" / subdir
         uploads_dir.mkdir(parents=True, exist_ok=True)
